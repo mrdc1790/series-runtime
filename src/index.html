@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111310">
+<meta name="description" content="Find out how long a TV series takes to watch, down to the episode.">
+<title>Series Runtime — TV watch-time calculator</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="mast"><div class="wrap mast-inner">
+<a class="brand" href="./"><span class="mark" aria-hidden="true"></span>Series Runtime</a>
+</div></header>
+<main class="wrap">
+<section class="intro">
+<h1>How long is<br>the whole <em>series?</em></h1>
+<p id="intro-copy">Explore season runtimes and episode ratings for three fictional TV shows.</p>
+<form id="search">
+<label class="sr-only" id="query-label" for="query">Sample show title</label>
+<input id="query" name="show" placeholder="Search sample shows" maxlength="400" required autocomplete="off">
+<button class="primary" type="submit">Find runtime</button>
+</form>
+<div class="examples" id="examples"><span>Try</span></div>
+</section>
+<p id="status" role="status"></p>
+<section id="matches" aria-labelledby="match-title" hidden><h2 id="match-title">Choose a series</h2><div id="choices"></div></section>
+<section id="result" aria-labelledby="show-name" hidden>
+<div class="overview">
+<div id="poster" class="poster" aria-hidden="true"></div>
+<div class="show-info"><p id="meta" class="quiet"></p><h2 id="show-name"></h2><div id="links" class="links"></div></div>
+<div class="total"><span id="total-label">Total watch time</span><strong id="total-time"></strong><p id="counts"></p></div>
+</div>
+<div class="detail">
+<div class="detail-head">
+<div class="views" role="group" aria-label="Series view"><button id="show-runtimes" type="button" aria-pressed="true">Season runtimes</button><button id="show-ratings" type="button" aria-pressed="false">Episode ratings</button></div>
+<label id="special-control" hidden><input id="specials" type="checkbox"> Include specials</label>
+</div>
+<div id="runtime-view">
+<p id="coverage" class="quiet"></p>
+<div id="seasons"></div>
+</div>
+<div id="ratings-view" hidden>
+<div class="rating-head">
+<p id="rating-coverage" class="quiet"></p>
+<div class="legend" aria-label="Rating color scale"><span class="tone-low">&lt;7</span><span class="tone-mid">7</span><span class="tone-high">8</span><span class="tone-top">9+</span></div>
+</div>
+<p id="episode-preview" class="episode-preview" aria-live="polite">Select an episode to see its title, runtime, and rating.</p>
+<div id="heatmap"></div>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap footer">
+<p id="demo-footer">Fictional episode data · <a href="https://github.com/mrdc1790/series-runtime">Source and local setup</a></p>
+<div id="personal-footer" hidden><p>Information courtesy of <a href="https://www.imdb.com" target="_blank" rel="noopener">IMDb</a>. Used with permission. Ratings from a locally built <a href="https://data.imdb.com/non-commercial-datasets/" target="_blank" rel="noopener">IMDb snapshot</a>.</p><p>Airdates, artwork and supplemental runtimes from <a href="https://www.tvmaze.com/api" target="_blank" rel="noopener">TVmaze</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>.</p></div>
+</footer>
+</body></html>

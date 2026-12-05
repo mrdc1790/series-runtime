@@ -1,0 +1,10 @@
+/dist/
+/data/
+/src/imdb/
+/src/seriesgraph-map.json
+*.tsv
+*.tsv.gz
+*.bin
+__pycache__/
+.env
+.env.*

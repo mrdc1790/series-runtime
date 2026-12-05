@@ -1,0 +1,11 @@
+{
+  "name": "series-runtime",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "start": "python -m http.server --directory dist 8000"
+  }
+}
