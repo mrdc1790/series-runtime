@@ -5,6 +5,12 @@ const titleAliases = new Map([
   // Hannibal S2E2, TVmaze 13193 and IMDb tt3230882.
   [13193, { from: 'Sakizuki', to: 'Sakizuke' }]
 ]);
+const episodesByAirdate = new Map([
+  ['tt0286486', new Map([
+    ['5:10:2006-03-14', 'Of Mice and Lem'], // IMDb tt0757684
+    ['6:8:2007-05-22', 'The Math of the Wrath'] // IMDb tt0865248
+  ])]
+]);
 const crcTable = Array.from({ length: 256 }, (_, value) => {
   for (let i = 0; i < 8; i++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
   return value;
@@ -79,7 +85,7 @@ export async function readIMDb(id, signal) {
   }
 }
 
-export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
+export function matchEpisodeData(episodes, imdbEpisodes, isSpecial, imdbId) {
   const byTitle = new Map();
   const byNumber = new Map();
   for (const episode of imdbEpisodes) {
@@ -101,6 +107,7 @@ export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
     seen.add(entry.key);
   }
   const consecutiveParts = new Map();
+  const datedEpisodes = episodesByAirdate.get(imdbId);
   for (const entry of entries) {
     const { ep } = entry;
     const numberedTitle = /^(.*?)(?:\s*\((?:part\s+)?(\d+|[ivx]+)\)|(?:\s*[:,-]\s*|\s+)part\s+(\d+|[ivx]+))$/i.exec(ep.name?.trim() ?? '');
@@ -127,6 +134,22 @@ export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
       const [match] = matches;
       entry.match = match;
       used.add(match);
+    }
+  }
+  if (datedEpisodes) {
+    for (const entry of entries) {
+      const { ep } = entry;
+      if (entry.match || isSpecial(ep)) continue;
+      const position = `${ep.season}:${ep.number}`;
+      const title = datedEpisodes.get(`${position}:${ep.airdate}`);
+      if (!title) continue;
+      const key = titleKey(title);
+      const candidates = byNumber.get(position) ?? [];
+      const matches = candidates.filter(candidate => candidate.key === key);
+      if (matches.length === 1 && !used.has(matches[0])) {
+        entry.match = matches[0];
+        used.add(entry.match);
+      }
     }
   }
   const titleClaims = new Map();

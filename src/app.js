@@ -118,7 +118,7 @@ async function load(show, signal) {
   ]);
   if (signal.aborted) return;
   if (!episodes?.length) throw new Error('TVmaze has no episode list for this series yet.');
-  const aired = matchEpisodeData(episodes.filter(hasAired), indexed ?? [], isSpecial);
+  const aired = matchEpisodeData(episodes.filter(hasAired), indexed ?? [], isSpecial, imdb);
   current = { aired, imdbUnavailable: indexed === null, imdbListed: Boolean(imdb), imdbIndexed: Boolean(indexed?.length), groups: [] };
   const lastRegular = aired.filter(ep => !isSpecial(ep) && ep.airdate)
     .map(ep => ep.airdate).sort().at(-1);
