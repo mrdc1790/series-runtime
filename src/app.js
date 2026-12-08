@@ -111,7 +111,10 @@ async function load(show, signal) {
   const imdb = show.externals?.imdb;
   const [episodes, indexed] = await Promise.all([
     catalog.getEpisodes(show, signal),
-    catalog.imdbEpisodes(show, signal).catch(() => null)
+    catalog.imdbEpisodes(show, signal).catch(error => {
+      if (!signal.aborted) console.warn('IMDb episode snapshot unavailable', error);
+      return null;
+    })
   ]);
   if (signal.aborted) return;
   if (!episodes?.length) throw new Error('TVmaze has no episode list for this series yet.');

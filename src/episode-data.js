@@ -24,15 +24,8 @@ function partKeys(title, part) {
     ...(roman ? [titleKey(`${title} (${roman})`), titleKey(`${title} Part ${roman}`)] : [])];
 }
 
-export async function readIMDb(id, signal) {
-  if (!/^tt\d+$/.test(id ?? '')) return [];
-  const series = Number(id.slice(2));
-  const shard = (series % 256).toString(16).padStart(2, '0');
-  const response = await fetch('./imdb/' + shard + '.bin?v=2', {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(6000)])
-  });
-  if (!response.ok) throw new Error('IMDb episode data could not be loaded.');
-  const bytes = new DataView(await response.arrayBuffer());
+function decodeIMDb(buffer, series) {
+  const bytes = new DataView(buffer);
   let offset = 0;
   while (offset < bytes.byteLength) {
     if (bytes.byteLength - offset < 8) throw new Error('Incomplete IMDb episode index.');
@@ -57,6 +50,33 @@ export async function readIMDb(id, signal) {
     offset += size;
   }
   return [];
+}
+
+async function fetchIMDbShard(url, series, signal, cache) {
+  const response = await fetch(url, {
+    cache,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)])
+  });
+  if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
+    throw new Error('IMDb episode index could not be loaded.');
+  }
+  return decodeIMDb(await response.arrayBuffer(), series);
+}
+
+export async function readIMDb(id, signal) {
+  if (!/^tt\d+$/.test(id ?? '')) return [];
+  const series = Number(id.slice(2));
+  if (!Number.isSafeInteger(series) || series > 0xffffffff) return [];
+  const shard = (series % 256).toString(16).padStart(2, '0');
+  const url = new URL(`./imdb/${shard}.bin`, import.meta.url);
+  try {
+    return await fetchIMDbShard(url, series, signal, 'default');
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // Keep the existing snapshot URL as a fallback and require a fresh response.
+    url.search = 'v=2';
+    return fetchIMDbShard(url, series, signal, 'reload');
+  }
 }
 
 export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
