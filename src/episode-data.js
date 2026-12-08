@@ -1,4 +1,6 @@
 const slots = new Set([15, 30, 45, 60, 90, 120]);
+const romanParts = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX',
+  'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 const titleAliases = new Map([
   // Hannibal S2E2, TVmaze 13193 and IMDb tt3230882.
   [13193, { from: 'Sakizuki', to: 'Sakizuke' }]
@@ -16,6 +18,12 @@ export function titleKey(title) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+function partKeys(title, part) {
+  const roman = romanParts[part];
+  return [titleKey(`${title} (${part})`), titleKey(`${title} Part ${part}`),
+    ...(roman ? [titleKey(`${title} (${roman})`), titleKey(`${title} Part ${roman}`)] : [])];
+}
+
 export async function readIMDb(id, signal) {
   if (!/^tt\d+$/.test(id ?? '')) return [];
   const series = Number(id.slice(2));
@@ -27,9 +35,11 @@ export async function readIMDb(id, signal) {
   const bytes = new DataView(await response.arrayBuffer());
   let offset = 0;
   while (offset < bytes.byteLength) {
+    if (bytes.byteLength - offset < 8) throw new Error('Incomplete IMDb episode index.');
     const idAtOffset = bytes.getUint32(offset, true);
     const size = bytes.getUint32(offset + 4, true);
     offset += 8;
+    if (size % 13 || size > bytes.byteLength - offset) throw new Error('Incomplete IMDb episode index.');
     if (idAtOffset > series) break;
     if (idAtOffset === series) {
       const episodes = [];
@@ -58,11 +68,11 @@ export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
       byTitle.get(episode.key).push(episode);
     }
     const key = episode.season + ':' + episode.number;
-    if (byNumber.has(key)) byNumber.set(key, null);
-    else byNumber.set(key, episode);
+    if (!byNumber.has(key)) byNumber.set(key, []);
+    byNumber.get(key).push(episode);
   }
 
-  const entries = episodes.map(ep => ({ ep, key: titleKey(ep.name ?? ''), altKey: 0 }));
+  const entries = episodes.map(ep => ({ ep, key: titleKey(ep.name ?? ''), altKeys: [] }));
   const seen = new Set();
   const used = new Set();
   const duplicates = new Set();
@@ -73,40 +83,63 @@ export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
   const consecutiveParts = new Map();
   for (const entry of entries) {
     const { ep } = entry;
-    const numberedTitle = /^(.*?)\s*\((\d+)\)$/.exec(ep.name ?? '');
-    if (numberedTitle) entry.altKey = titleKey(numberedTitle[1] + ' Part ' + numberedTitle[2]);
+    const numberedTitle = /^(.*?)(?:\s*\((?:part\s+)?(\d+|[ivx]+)\)|(?:\s*[:,-]\s*|\s+)part\s+(\d+|[ivx]+))$/i.exec(ep.name?.trim() ?? '');
+    if (numberedTitle) {
+      const label = numberedTitle[2] ?? numberedTitle[3];
+      const part = Number(label) || romanParts.indexOf(label.toUpperCase());
+      if (part > 0 && Number.isSafeInteger(part)) entry.altKeys = partKeys(numberedTitle[1], part);
+    }
     if (duplicates.has(entry.key) && !numberedTitle && !isSpecial(ep)) {
       const runKey = ep.season + ':' + entry.key;
       const prior = consecutiveParts.get(runKey);
       const part = prior && prior.number + 1 === ep.number ? prior.part + 1 : 1;
       consecutiveParts.set(runKey, { number: ep.number, part });
-      entry.altKey = titleKey(ep.name + ' Part ' + part);
+      entry.altKeys = partKeys(ep.name, part);
     }
     if (isSpecial(entry.ep)) continue;
-    const match = byNumber.get(entry.ep.season + ':' + entry.ep.number);
+    const candidates = byNumber.get(ep.season + ':' + ep.number) ?? [];
     const alias = titleAliases.get(ep.id);
     const verifiedAlias = alias && alias.from === ep.name ? titleKey(alias.to) : 0;
-    if (match && match.key && [entry.key, entry.altKey, verifiedAlias].includes(match.key)) {
+    const exact = candidates.filter(candidate => candidate.key === entry.key && entry.key);
+    const matches = exact.length ? exact : candidates.filter(candidate =>
+      candidate.key && (entry.altKeys.includes(candidate.key) || candidate.key === verifiedAlias));
+    if (matches.length === 1 && !used.has(matches[0])) {
+      const [match] = matches;
       entry.match = match;
       used.add(match);
     }
   }
-  return entries.map(({ ep, key, altKey, match }, index) => {
+  const titleClaims = new Map();
+  for (const { ep, key, altKeys, match } of entries) {
+    if (match) continue;
     const special = isSpecial(ep);
-    const candidates = byTitle.get(altKey) ?? (duplicates.has(key) ? null : byTitle.get(key));
-    if (!match && candidates?.length === 1) {
-      const candidate = candidates[0];
-      if (!used.has(candidate) && (special ? candidate.season === 0 : candidate.season > 0)) {
+    const keys = duplicates.has(key) ? altKeys.filter(altKey => altKey !== key) : [key, ...altKeys];
+    const candidates = new Set(keys.flatMap(title => byTitle.get(title) ?? [])
+      .filter(candidate => special ? candidate.season === 0 : candidate.season > 0));
+    if (candidates.size === 1) {
+      const [candidate] = candidates;
+      if (!used.has(candidate)) {
+        if (titleClaims.has(candidate)) titleClaims.set(candidate, null);
+        else titleClaims.set(candidate, ep);
+      }
+    }
+  }
+  const titleMatches = new Map([...titleClaims].filter(([, ep]) => ep).map(([candidate, ep]) => [ep, candidate]));
+  for (const match of titleMatches.values()) used.add(match);
+  return entries.map(({ ep, key, match }, index) => {
+    match ??= titleMatches.get(ep);
+    const special = isSpecial(ep);
+    if (!match && !special && !key && ep.name?.trim()) {
+      const candidates = byNumber.get(ep.season + ':' + ep.number) ?? [];
+      const candidate = candidates.length === 1 ? candidates[0] : null;
+      const before = entries[index - 1]?.match;
+      const after = entries[index + 1]?.match;
+      if (candidate?.key === 0 && !used.has(candidate)
+        && before?.season === ep.season && after?.season === ep.season
+        && before.number === ep.number - 1 && after.number === ep.number + 1) {
         match = candidate;
         used.add(match);
       }
-    }
-    if (!match && !special && !key && ep.name?.trim()) {
-      const candidate = byNumber.get(ep.season + ':' + ep.number);
-      const before = entries[index - 1]?.match;
-      const after = entries[index + 1]?.match;
-      if (candidate?.key === 0 && before?.season === ep.season && after?.season === ep.season
-        && before.number === ep.number - 1 && after.number === ep.number + 1) match = candidate;
     }
     // Standard TVmaze slot lengths may include ads. Keep them out of the playback sum.
     const fallback = Number.isFinite(ep.runtime) && ep.runtime > 0 && !slots.has(ep.runtime);
@@ -114,6 +147,7 @@ export function matchEpisodeData(episodes, imdbEpisodes, isSpecial) {
       ...ep,
       minutes: match?.runtime || (fallback ? ep.runtime : 0),
       source: match?.runtime ? 'IMDb' : fallback ? 'TVmaze' : '',
+      listedMinutes: !match?.runtime && slots.has(ep.runtime) ? ep.runtime : 0,
       rating: match?.rating || 0,
       imdbMatched: Boolean(match)
     };

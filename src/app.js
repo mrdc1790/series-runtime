@@ -116,7 +116,7 @@ async function load(show, signal) {
   if (signal.aborted) return;
   if (!episodes?.length) throw new Error('TVmaze has no episode list for this series yet.');
   const aired = matchEpisodeData(episodes.filter(hasAired), indexed ?? [], isSpecial);
-  current = { aired, imdbUnavailable: indexed === null, groups: [] };
+  current = { aired, imdbUnavailable: indexed === null, imdbListed: Boolean(imdb), imdbIndexed: Boolean(indexed?.length), groups: [] };
   const lastRegular = aired.filter(ep => !isSpecial(ep) && ep.airdate)
     .map(ep => ep.airdate).sort().at(-1);
   const seriesYears = years({ ...show, ended: show.status === 'Ended' ? lastRegular : show.ended });
@@ -147,17 +147,22 @@ function render() {
   const included = current.aired.filter(ep => $('specials').checked || !isSpecial(ep));
   let total = 0;
   let supplemental = 0;
+  let listed = 0;
   let missing = 0;
   for (const ep of included) {
     const name = isSpecial(ep) ? 'Specials' : ep.season == null ? 'Unseasoned' : `Season ${ep.season}`;
     const known = ep.minutes > 0;
     if (!known) missing++;
     else if (ep.source === 'TVmaze') supplemental++;
+    if (ep.listedMinutes) listed++;
     if (!groups.has(name)) groups.set(name, { episodes: [], total: 0, missing: false });
     const group = groups.get(name);
     const code = isSpecial(ep) ? 'Special' : ep.number == null ? '' : `E${String(ep.number).padStart(2, '0')}`;
     const time = known ? duration(ep.minutes) : 'Unknown';
-    group.episodes.push({ code, name: ep.name, time, source: ep.source, rating: ep.rating, imdbMatched: ep.imdbMatched });
+    group.episodes.push({
+      code, name: ep.name, time, source: ep.source, rating: ep.rating, imdbMatched: ep.imdbMatched,
+      listedTime: ep.listedMinutes ? duration(ep.listedMinutes) : ''
+    });
     group.missing ||= !known;
     group.total += ep.minutes;
     total += ep.minutes;
@@ -172,8 +177,8 @@ function render() {
     : 'No aired episodes with dates are listed for this selection.'];
   if (current.imdbUnavailable) notes.push('The IMDb snapshot could not be loaded.');
   if (supplemental) notes.push(`${count(supplemental, 'runtime')} from TVmaze.`);
-  if (missing) notes.push(catalog.demo ? 'Unknown runtimes are excluded.'
-    : 'Unknown runtimes and likely TVmaze broadcast slots are excluded.');
+  if (missing) notes.push('Unknown playback runtimes are excluded.');
+  if (listed && !catalog.demo) notes.push(`TVmaze lists a possible broadcast slot for ${count(listed, 'episode')}.`);
   $('coverage').textContent = notes.join(' ');
   const max = Math.max(1, ...seasons.map(([, group]) => group.total));
   $('seasons').replaceChildren(...seasons.map(([name, group]) => {
@@ -191,6 +196,7 @@ function render() {
       const row = element('li');
       const timeLabel = element('span', ep.time);
       if (ep.source) timeLabel.append(element('small', catalog.demo ? 'Sample data' : ep.source));
+      if (ep.listedTime && !catalog.demo) timeLabel.append(element('small', `${ep.listedTime} TVmaze listing`));
       row.append(element('span', ep.code, 'episode-code'), element('span', ep.name), timeLabel);
       episodes.append(row);
     }
@@ -217,6 +223,8 @@ function renderRatings() {
     ? [`${rated.length.toLocaleString()} of ${count(episodes.length, 'episode')} have ${catalog.demo ? 'sample' : 'IMDb'} ratings.`]
     : ['No episodes in this selection.'];
   if (current.imdbUnavailable) notes.push('The IMDb snapshot could not be loaded.');
+  else if (!catalog.demo && !current.imdbListed) notes.push('TVmaze has no IMDb ID for this series.');
+  else if (!catalog.demo && !current.imdbIndexed) notes.push('The IMDb snapshot has no episode records for this series.');
   else if (unmatched) notes.push(`${count(unmatched, 'episode')} without an IMDb match.`);
   if (withoutRating) notes.push(`${count(withoutRating, 'matched episode')} without a rating in the ${catalog.demo ? 'sample' : 'snapshot'}.`);
   $('rating-coverage').textContent = notes.join(' ');
@@ -241,7 +249,9 @@ function renderRatings() {
         : catalog.demo ? 'No sample rating'
         : current.imdbUnavailable ? 'IMDb snapshot unavailable'
         : ep.imdbMatched ? 'No rating in the IMDb snapshot' : 'IMDb match unavailable';
-      const description = `${name} ${code} · ${ep.name} · ${rating} · ${ep.time === 'Unknown' ? 'Unknown runtime' : ep.time}`;
+      const runtime = ep.time === 'Unknown' ? 'Unknown playback runtime' : ep.time;
+      const listing = ep.listedTime && !catalog.demo ? ` · ${ep.listedTime} TVmaze listing` : '';
+      const description = `${name} ${code} · ${ep.name} · ${rating} · ${runtime}${listing}`;
       cell.setAttribute('aria-label', description);
       cell.setAttribute('aria-pressed', 'false');
       cell.title = description;
