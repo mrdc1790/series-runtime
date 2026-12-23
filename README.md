@@ -46,3 +46,15 @@ broadcast slot leaves the runtime unknown. Ratings reflect the data snapshot
 used to build the index.
 
 GitHub Pages deploys only the synthetic demo.
+
+## License
+
+The original Series Runtime source code, documentation, and fictional demo
+data are licensed under the [MIT License](LICENSE).
+
+[TVmaze API data](https://www.tvmaze.com/api#licensing) is subject to CC BY-SA
+4.0. [IMDb datasets](https://data.imdb.com/non-commercial-datasets/) and indexes
+derived from them are subject to IMDb's personal, non-commercial use terms.
+The externally loaded [DM Sans](https://fonts.google.com/specimen/DM+Sans) and
+[Instrument Serif](https://fonts.google.com/specimen/Instrument+Serif) fonts
+are licensed under the SIL Open Font License 1.1.
